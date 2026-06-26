@@ -1,0 +1,470 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>OfflineExecutor 控制台</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    background: #f5f7fb;
+    height: 100vh;
+    display: flex;
+    color: #1f2937;
+    overflow: hidden;
+  }
+
+  /* sidebar */
+  .sidebar {
+    width: 200px;
+    background: #0f172a;
+    color: white;
+    display: flex;
+    flex-direction: column;
+    flex-shrink: 0;
+  }
+  .logo {
+    padding: 16px;
+    font-weight: 700;
+    border-bottom: 1px solid rgba(255,255,255,0.08);
+    font-size: 15px;
+  }
+  .logo small { display:block; font-weight:400; opacity:0.55; font-size:11px; margin-top:3px;}
+  .nav { flex:1; padding: 8px 0; }
+  .nav-item {
+    padding: 12px 16px;
+    font-size: 13px;
+    opacity: 0.7;
+    cursor: pointer;
+    border-left: 3px solid transparent;
+  }
+  .nav-item:hover { opacity: 1; background: rgba(255,255,255,0.04); }
+  .nav-item.active { opacity:1; background: rgba(79,70,229,0.18); border-left-color:#6366f1; }
+  .sidebar-foot {
+    padding: 12px 16px;
+    border-top: 1px solid rgba(255,255,255,0.08);
+    font-size: 11px;
+    opacity: 0.6;
+    display:flex; align-items:center; gap:8px;
+  }
+  .dot { width:8px; height:8px; border-radius:50%; background:#22c55e; box-shadow:0 0 6px #22c55e; }
+  .dot.off { background:#6b7280; box-shadow:none; }
+
+  /* main */
+  .main { flex: 1; display: flex; flex-direction: column; min-width:0; }
+  .topbar {
+    height: 52px;
+    background: white;
+    border-bottom: 1px solid #e5e7eb;
+    display: flex;
+    align-items: center;
+    padding: 0 16px;
+    font-weight: 600;
+    justify-content: space-between;
+  }
+  .topbar .hint { font-weight:400; font-size:12px; color:#6b7280; }
+
+  /* content */
+  .content { flex: 1; padding: 14px; display: flex; min-height:0; }
+
+  /* chat（重点放大） */
+  .chat {
+    flex: 1;
+    background: white;
+    border-radius: 12px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+  .list { flex: 1; overflow-y: auto; padding: 12px; }
+  .list:empty::before {
+    content: "输入命令开始（例如：file:write path=out/a.txt content=hello）";
+    display:flex; height:100%; align-items:center; justify-content:center;
+    color:#9ca3af; font-size:13px;
+  }
+
+  /* task bubble（聊天化） */
+  .task {
+    max-width: 78%;
+    padding: 10px 12px;
+    border-radius: 12px;
+    margin-bottom: 10px;
+    font-size: 13px;
+    background: #f3f4f6;
+    border-left: 3px solid #9ca3af;
+    box-shadow: 0 1px 2px rgba(0,0,0,0.04);
+  }
+  .task .t-head { display:flex; justify-content:space-between; align-items:center; gap:8px; }
+  .task .t-cmd { font-weight:600; word-break:break-all; }
+  .task .t-meta { font-size:12px; opacity:0.6; margin-top:4px; }
+  .badge { font-size:11px; padding:2px 8px; border-radius:999px; font-weight:600; white-space:nowrap; }
+  .badge.running { background:#fef3c7; color:#b45309; }
+  .badge.success { background:#dcfce7; color:#15803d; }
+  .badge.fail    { background:#fee2e2; color:#b91c1c; }
+  .badge.pending { background:#e5e7eb; color:#4b5563; }
+  .task.running { border-left-color:#f59e0b; background:#fffbeb; }
+  .task.success { border-left-color:#22c55e; background:#f0fdf4; }
+  .task.fail    { border-left-color:#ef4444; background:#fef2f2; }
+  .task.pending { border-left-color:#9ca3af; }
+
+  /* steps */
+  .steps { margin-top:8px; border-top:1px dashed #e5e7eb; padding-top:7px; }
+  .step { display:flex; gap:8px; align-items:flex-start; padding:3px 0; font-size:12px; }
+  .step .s-mark { width:14px; text-align:center; flex-shrink:0; font-weight:700; }
+  .step .s-mark.run  { color:#f59e0b; }
+  .step .s-mark.ok   { color:#22c55e; }
+  .step .s-mark.bad  { color:#ef4444; }
+  .step .s-mark.wait { color:#9ca3af; }
+  .step .s-body { flex:1; min-width:0; }
+  .step .s-title { font-weight:500; }
+  .step .s-out {
+    color:#4b5563; margin-top:2px; word-break:break-all;
+    background:#f9fafb; padding:2px 5px; border-radius:4px;
+    font-family: ui-monospace,Menlo,Consolas,monospace; font-size:11px;
+  }
+  .step .s-err { color:#b91c1c; }
+
+  /* examples */
+  .examples { display:flex; gap:6px; padding:0 10px 8px; flex-wrap:wrap; }
+  .chip { font-size:11px; padding:4px 9px; background:#f3f4f6; border:1px solid #e5e7eb; border-radius:999px; cursor:pointer; color:#4b5563; }
+  .chip:hover { background:#eef2ff; border-color:#c7d2fe; color:#4338ca; }
+
+  /* input */
+  .input-box { display:flex; padding:10px; border-top:1px solid #eee; gap:10px; }
+  input.cmd {
+    flex: 1; padding:10px 12px; border:1px solid #e5e7eb; border-radius:8px; outline:none; font-size:13px; font-family:inherit;
+  }
+  input.cmd:focus { border-color:#6366f1; box-shadow:0 0 0 3px rgba(99,102,241,0.15); }
+  button {
+    padding:10px 16px; background:#4f46e5; color:white; border:none; border-radius:8px; cursor:pointer; font-size:13px; font-weight:600;
+  }
+  button:hover { background:#4338ca; }
+  button:disabled { background:#c7d2fe; cursor:not-allowed; }
+
+  /* log panel (右侧) */
+  .log-panel {
+    width: 360px; margin-left:14px;
+    background:#0b1020; color:#cbd5e1; border-radius:12px;
+    display:flex; flex-direction:column; box-shadow:0 2px 8px rgba(0,0,0,0.12);
+    overflow:hidden;
+  }
+  .log-head { padding:10px 14px; font-size:12px; font-weight:600; color:#e2e8f0; border-bottom:1px solid rgba(255,255,255,0.06); display:flex; justify-content:space-between; align-items:center;}
+  .log-head .clear { cursor:pointer; opacity:0.6; font-weight:400; }
+  .log-head .clear:hover { opacity:1; }
+  .log-body { flex:1; overflow-y:auto; padding:8px 12px; font-family: ui-monospace,Menlo,Consolas,monospace; font-size:12px; line-height:1.55; }
+  .log-line { white-space:pre-wrap; word-break:break-word; }
+  .log-line .ts { color:#64748b; }
+  .log-line .lv-INFO  { color:#60a5fa; }
+  .log-line .lv-WARN  { color:#fbbf24; }
+  .log-line .lv-ERROR { color:#f87171; }
+  .log-line .lv-DEBUG { color:#94a3b8; }
+
+  .view { display:none; flex:1; min-height:0; }
+  .view.active { display:flex; }
+
+  /* settings */
+  .settings { padding: 20px; overflow-y:auto; }
+  .card { background:white; border-radius:10px; padding:16px 18px; box-shadow:0 2px 8px rgba(0,0,0,0.05); margin-bottom:14px; max-width:560px; }
+  .card h3 { margin:0 0 10px; font-size:14px; }
+  .row { display:flex; justify-content:space-between; align-items:center; padding:7px 0; font-size:13px; gap:8px; }
+  .row + .row { border-top:1px solid #f3f4f6; }
+  .row code { background:#f3f4f6; padding:1px 6px; border-radius:4px; font-size:12px; }
+</style>
+</head>
+<body>
+
+<div class="sidebar">
+  <div class="logo">Console<small>三层调度 · 离线执行</small></div>
+  <div class="nav">
+    <div class="nav-item active" data-view="console">控制台</div>
+    <div class="nav-item" data-view="logs">日志</div>
+    <div class="nav-item" data-view="settings">设置</div>
+  </div>
+  <div class="sidebar-foot"><span class="dot" id="connDot"></span> <span id="connTxt">连接中…</span></div>
+</div>
+
+<div class="main">
+  <div class="topbar">
+    <span id="titleText">聊天式控制台</span>
+    <span class="hint" id="modeHint">离线模式</span>
+  </div>
+
+  <div class="content">
+
+    <!-- 控制台视图 -->
+    <div class="view active" id="view-console" style="flex:1;">
+      <div class="chat">
+        <div id="list" class="list"></div>
+        <div class="examples">
+          <span class="chip" data-cmd="file:write path=out/a.txt content=hello">写文件</span>
+          <span class="chip" data-cmd="file:read path=out/a.txt">读文件</span>
+          <span class="chip" data-cmd='system:run command="echo hi &amp;&amp; date"'>系统命令</span>
+          <span class="chip" data-cmd="ui:mouse_click x=120 y=80 button=left">UI 点击</span>
+          <span class="chip" data-cmd="file:write path=out/a.txt content=line1&#10;file:append path=out/a.txt content=-line2&#10;file:read path=out/a.txt">多步任务</span>
+        </div>
+        <div class="input-box">
+          <input id="input" class="cmd" placeholder="输入命令（DSL：file: / system: / api: / ui:）..." autocomplete="off"/>
+          <button id="sendBtn" onclick="run()">发送</button>
+        </div>
+      </div>
+      <div class="log-panel">
+        <div class="log-head"><span>实时日志</span><span class="clear" onclick="clearLog()">清空</span></div>
+        <div class="log-body" id="logBody"></div>
+      </div>
+    </div>
+
+    <!-- 日志视图（满屏） -->
+    <div class="view" id="view-logs">
+      <div class="log-panel" style="width:auto; margin:0; flex:1;">
+        <div class="log-head"><span>实时日志</span><span class="clear" onclick="clearLog()">清空</span></div>
+        <div class="log-body" id="logBodyFull"></div>
+      </div>
+    </div>
+
+    <!-- 设置视图 -->
+    <div class="view" id="view-settings">
+      <div class="settings">
+        <div class="card">
+          <h3>运行模式</h3>
+          <div class="row"><span>UI 模拟模式（headless 下不真正操作键鼠）</span><span id="simInfo">—</span></div>
+          <div class="row"><span>当前显示环境</span><span id="dispInfo">—</span></div>
+          <div class="row"><span>运行时</span><code>Photino 单进程 WebView · 完全离线</code></div>
+        </div>
+        <div class="card">
+          <h3>通信方式</h3>
+          <div class="row"><span>JS → C#</span><code>window.Photino.postMessage</code></div>
+          <div class="row"><span>C# → JS</span><code>SendWebMessage → receiveMessage</code></div>
+          <div class="row"><span>HTTP 服务器</span><code>无（离线）</code></div>
+        </div>
+        <div class="card">
+          <h3>DSL 语法</h3>
+          <div class="row"><span>行格式</span><code>op:action key=value key="v"</code></div>
+          <div class="row"><span>UI</span><code>ui:mouse_click / ui:keyboard_type</code></div>
+          <div class="row"><span>FILE</span><code>file:write / read / append / delete / move / copy / mkdir</code></div>
+          <div class="row"><span>API</span><code>api:get / post / put / delete</code></div>
+          <div class="row"><span>SYSTEM</span><code>system:run</code></div>
+          <div class="row"><span>注释</span><code># 开头的行忽略</code></div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+"use strict";
+const list = document.getElementById("list");
+const input = document.getElementById("input");
+const logBody = document.getElementById("logBody");
+const logBodyFull = document.getElementById("logBodyFull");
+const tasks = {};    // taskId -> task element
+let simOn = true;
+
+/* ============ 视图切换 ============ */
+document.querySelectorAll(".nav-item").forEach(el => {
+  el.addEventListener("click", () => {
+    document.querySelectorAll(".nav-item").forEach(n => n.classList.remove("active"));
+    el.classList.add("active");
+    const v = el.dataset.view;
+    document.querySelectorAll(".view").forEach(x => x.classList.remove("active"));
+    document.getElementById("view-" + v).classList.add("active");
+    document.getElementById("titleText").innerText =
+      v === "console" ? "聊天式控制台" : v === "logs" ? "实时日志" : "设置";
+  });
+});
+
+/* ============ 示例 chip ============ */
+document.querySelectorAll(".chip").forEach(c => {
+  c.addEventListener("click", () => { input.value = c.dataset.cmd; input.focus(); });
+});
+
+/* ============ Photino 互操作（JS↔C#） ============
+ * JS → C#: window.Photino.postMessage(JSON)
+ * C# → JS: 设置 window.Photino.receiveMessage = function(json){...}
+ * 不同平台注入时机不同，故轮询等待 window.Photino 就绪。
+ */
+function sendToHost(obj) {
+  if (window.Photino && typeof window.Photino.postMessage === "function") {
+    window.Photino.postMessage(JSON.stringify(obj));
+  } else {
+    console.warn("[Photino] postMessage 不可用", obj);
+  }
+}
+
+function setConn(ok) {
+  document.getElementById("connDot").classList.toggle("off", !ok);
+  document.getElementById("connTxt").textContent = ok ? "已就绪" : "连接中…";
+}
+
+/* C# → JS 入口：接收主机消息并分发 */
+function handleHostMessage(raw) {
+  let d;
+  try { d = JSON.parse(raw); } catch (e) { console.warn("无法解析主机消息", raw); return; }
+  const ev = d.event;
+  switch (ev) {
+    case "hello":
+      simOn = !!d.simulationMode;
+      setConn(true);
+      document.getElementById("modeHint").textContent = simOn ? "simulation" : "live";
+      document.getElementById("simInfo").textContent = simOn ? "开启" : "关闭";
+      document.getElementById("dispInfo").textContent = d.hasDisplay ? "有显示 (DISPLAY)" : "headless";
+      addLog("INFO", `控制台已就绪 · 模拟模式=${simOn ? "是" : "否"} · 显示=${d.hasDisplay ? "有" : "无"}`);
+      break;
+    case "log":
+      addLog(d.level || "INFO", d.message || "", d.time);
+      break;
+    case "task_planned":
+      setTaskStatus(d.taskId, "running", `${d.stepCount} 个 step`, d.command);
+      (d.steps || []).forEach(s => renderStep(d.taskId, s));
+      break;
+    case "step":
+      renderStep(d.taskId, d.step);
+      if (d.taskMeta) {
+        const el = ensureTask(d.taskId);
+        if (el) el.querySelector(".t-meta").textContent = d.taskMeta;
+      }
+      break;
+    case "task_done": {
+      const status = d.status === "succeeded" ? "success" : "fail";
+      const meta = (d.durationMs != null ? `用时 ${d.durationMs}ms` : "")
+                 + (d.failureReason ? " · " + d.failureReason : "");
+      setTaskStatus(d.taskId, status, meta);
+      break;
+    }
+  }
+}
+
+function bindReceive() {
+  if (window.Photino && !window.Photino.__bound) {
+    window.Photino.receiveMessage = function (msg) {
+      try { handleHostMessage(typeof msg === "string" ? msg : String(msg)); }
+      catch (e) { console.error("receiveMessage 处理异常", e); }
+    };
+    window.Photino.__bound = true;
+    // 通知 C# 端：前端已就绪
+    sendToHost({ op: "ready" });
+    return true;
+  }
+  return false;
+}
+
+// 轮询等待 window.Photino 被注入
+(function waitForPhotino() {
+  if (bindReceive()) return;
+  let tries = 0;
+  const t = setInterval(() => {
+    if (bindReceive() || ++tries > 200) clearInterval(t);
+  }, 50);
+})();
+
+/* ============ 提交命令 ============ */
+function run() {
+  const cmd = input.value.trim();
+  if (!cmd) return;
+  const btn = document.getElementById("sendBtn");
+  btn.disabled = true;
+  try {
+    sendToHost({ op: "run", command: cmd });
+  } catch (e) {
+    addLog("ERROR", "发送异常: " + e);
+  } finally {
+    setTimeout(() => btn.disabled = false, 150);
+  }
+  input.value = "";
+}
+input.addEventListener("keydown", e => { if (e.key === "Enter") run(); });
+
+/* ============ 任务/Step 渲染 ============ */
+function ensureTask(taskId, cmd) {
+  if (tasks[taskId]) {
+    if (cmd && !tasks[taskId].querySelector(".t-cmd").textContent) {
+      tasks[taskId].querySelector(".t-cmd").textContent = cmd;
+    }
+    return tasks[taskId];
+  }
+  const el = document.createElement("div");
+  el.className = "task pending";
+  el.innerHTML = `
+    <div class="t-head">
+      <div class="t-cmd"></div>
+      <span class="badge pending">pending</span>
+    </div>
+    <div class="t-meta"></div>
+    <div class="steps" style="display:none;"></div>`;
+  if (cmd) el.querySelector(".t-cmd").textContent = cmd;
+  list.appendChild(el);
+  tasks[taskId] = el;
+  el._steps = {};
+  list.scrollTop = list.scrollHeight;
+  return el;
+}
+
+function setTaskStatus(taskId, status, meta, cmd) {
+  const el = ensureTask(taskId, cmd);
+  const cls = status === "running" ? "running" : status === "success" ? "success" : status === "fail" ? "fail" : "pending";
+  el.className = "task " + cls;
+  const badge = el.querySelector(".badge");
+  badge.className = "badge " + cls;
+  badge.textContent = status;
+  if (meta) el.querySelector(".t-meta").textContent = meta;
+  list.scrollTop = list.scrollHeight;
+}
+
+function renderStep(taskId, step) {
+  const el = ensureTask(taskId);
+  const stepsBox = el.querySelector(".steps");
+  stepsBox.style.display = "";
+  let sEl = el._steps[step.id];
+  if (!sEl) {
+    sEl = document.createElement("div");
+    sEl.className = "step";
+    sEl.innerHTML = `<span class="s-mark wait">·</span><div class="s-body"><div class="s-title"></div></div>`;
+    stepsBox.appendChild(sEl);
+    el._steps[step.id] = sEl;
+  }
+  const st = step.status;
+  const mark = sEl.querySelector(".s-mark");
+  mark.className = "s-mark " + (st === "running" ? "run" : st === "succeeded" ? "ok" : st === "failed" ? "bad" : "wait");
+  mark.textContent = st === "running" ? "…" : st === "succeeded" ? "✓" : st === "failed" ? "✗" : "·";
+  sEl.querySelector(".s-title").textContent =
+    `#${step.order} ${step.type}/${step.action}` + (step.attempt > 1 ? ` (尝试 ${step.attempt})` : "");
+
+  const body = sEl.querySelector(".s-body");
+  let out = body.querySelector(".s-out");
+  const detail = step.result;
+  if (detail) {
+    if (!out) { out = document.createElement("div"); out.className = "s-out"; body.appendChild(out); }
+    out.classList.toggle("s-err", !detail.success);
+    out.textContent = detail.success ? (detail.output || "") : (detail.error || "");
+  }
+  list.scrollTop = list.scrollHeight;
+}
+
+/* ============ 日志 ============ */
+function addLog(level, message, ts) {
+  const time = ts || (new Date().toLocaleTimeString("en-GB", { hour12:false }) + "." + String(Date.now()%1000).padStart(3,"0"));
+  const line = document.createElement("div");
+  line.className = "log-line";
+  line.innerHTML = `<span class="ts">${time}</span> <span class="lv-${level}">[${level}]</span> ${escapeHtml(message)}`;
+  logBody.appendChild(line);
+  if (logBodyFull) logBodyFull.appendChild(line.cloneNode(true));
+  trim(logBody); if (logBodyFull) trim(logBodyFull);
+  logBody.scrollTop = logBody.scrollHeight;
+  if (logBodyFull) logBodyFull.scrollTop = logBodyFull.scrollHeight;
+}
+function trim(node){ while(node.childNodes.length > 800) node.removeChild(node.firstChild); }
+function clearLog(){ logBody.innerHTML=""; if (logBodyFull) logBodyFull.innerHTML=""; }
+function escapeHtml(s){ return (s||"").replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c])); }
+
+/* 兜底：如果 5 秒后还没收到 hello，提示连接异常 */
+setTimeout(() => {
+  if (document.getElementById("connTxt").textContent === "连接中…") {
+    addLog("WARN", "未收到主机 hello，请确认 Photino 互操作可用");
+  }
+}, 5000);
+</script>
+</body>
+</html>
